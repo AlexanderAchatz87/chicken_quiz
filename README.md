@@ -7,9 +7,10 @@ große Schrift, große Knöpfe, keine Zeitlimits, keine Anmeldung.
 ## Spielarten
 
 - **Bilderquiz:** Ein Hahn oder eine Henne wird gezeigt. Man wählt die Rasse aus vier Antworten.
+  In der **Profistufe** gibt es sechs Antworten, und zur Auswahl stehen nur leicht verwechselbare Rassen.
   Danach sieht man Hahn und Henne nebeneinander und das wichtigste Erkennungsmerkmal.
 - **Memory:** Bildkarten und Namenskarten aufdecken und Paare finden (4, 6 oder 8 Paare).
-- **Wissensquiz:** Fragen zu Herkunft, Kammform und Eierfarbe.
+- **Wissensquiz:** Fragen zu Herkunft, Kammform und Eierfarbe. Die **Profistufe** fragt zusätzlich nach Gefieder von Hahn und Henne, Gewicht und Läufen.
 - **Rassen-Lexikon:** Alle Rassen mit Hahn und Henne, Körperbau, Gefieder, Gewicht, Eiern und Wesen.
 
 Die Schriftgröße lässt sich oben rechts in drei Stufen einstellen. Bestwerte werden im Browser gespeichert.
@@ -36,7 +37,8 @@ auch auf Tablet und Handy. Für eine Veröffentlichung im Internet genügt ein e
 Die Hühner sind derzeit Zeichnungen. Fotos lassen sich pro Rasse ergänzen:
 
 1. Fotos in einen Ordner `fotos/` legen, z. B. `fotos/sussex-hahn.jpg`.
-2. In `js/rassen.js` bei der Rasse eintragen: `fotos: { hahn: 'fotos/sussex-hahn.jpg', henne: 'fotos/sussex-henne.jpg' },`
+2. In `js/rassen.js` bei der Rasse eintragen:
+   `fotos: { hahn: { datei: 'fotos/sussex-hahn.jpg', urheber: 'Name', lizenz: 'CC BY 2.0', quelle: 'https://…' }, henne: { … } },`
 3. Die App zeigt dann automatisch das Foto statt der Zeichnung.
 
 Nur Fotos verwenden, für die die Rechte geklärt sind (eigene Fotos, Fotos aus dem Verein mit Erlaubnis,

@@ -14,9 +14,17 @@
   };
 
   // Bild: Foto, wenn eingetragen, sonst Zeichnung
-  const bild = (r, s) => r.fotos && r.fotos[s]
-    ? `<img src="${esc(r.fotos[s])}" alt="${esc(r.name + ', ' + SEX[s])}">`
+  // fotos.hahn / fotos.henne: { datei, urheber, lizenz, quelle }
+  const foto = (r, s) => r.fotos && r.fotos[s];
+  const bild = (r, s) => foto(r, s)
+    ? `<img src="${esc(foto(r, s).datei)}" alt="${esc(r.name + ', ' + SEX[s])}">`
     : HuhnSVG.zeichne(r, s);
+  const credit = (r, s) => {
+    const f = foto(r, s);
+    return f ? `<small class="credit">Foto: <a href="${esc(f.quelle)}" target="_blank" rel="noopener">${esc(f.urheber)}</a>, ${esc(f.lizenz)}</small>` : '';
+  };
+  // Nennung ohne Link auf die Quelle, damit die Bildseite im Quiz die Rasse nicht verrät
+  const creditKurz = (r, s) => { const f = foto(r, s); return f ? `<small class="credit">Foto: ${esc(f.urheber)}, ${esc(f.lizenz)}</small>` : ''; };
 
   // ---------- Schriftgröße ----------
   const setSize = n => {
@@ -31,33 +39,50 @@
   function start() {
     const best = store.get('best', {});
     const zeile = (k, t) => best[k] != null ? `<li>${t}: ${best[k]} von ${RUNDE}</li>` : '';
-    const bestHtml = zeile('bild', 'Bilderquiz') + zeile('wissen', 'Wissensquiz') + (best.memory ? `<li>Memory: ${best.memory}</li>` : '');
+    const bestHtml = zeile('bild', 'Bilderquiz') + zeile('bild-profi', 'Bilderquiz Profi') + zeile('wissen', 'Wissensquiz') + zeile('wissen-profi', 'Wissensquiz Profi') + (best.memory ? `<li>Memory: ${best.memory}</li>` : '');
     const deko = [['sussex', 'hahn'], ['barnevelder', 'henne'], ['appenzeller', 'hahn']]
       .map(([id, s]) => HuhnSVG.zeichne(R.find(r => r.id === id), s)).join('');
     app.innerHTML = `
       <section class="hero">
         <div>
           <h1>Welche Rasse ist das?</h1>
-          <p>Erkennen Sie Hühner an Gefieder, Kamm und Körperbau. ${R.length} Rassen, jeweils Hahn und Henne, zum Raten, Merken und Nachschlagen.</p>
+          <p>Erkennst du Hühner an Gefieder, Kamm und Körperbau. ${R.length} Rassen, jeweils Hahn und Henne, zum Raten, Merken und Nachschlagen.</p>
         </div>
         <div class="hero-pic" aria-hidden="true">${deko}</div>
       </section>
       <nav class="modes" aria-label="Spiele">
-        <a class="mode" href="#bildquiz"><b>Bilderquiz</b>Ein Huhn wird gezeigt. Welche Rasse ist es? Vier Antworten zur Auswahl.</a>
+        <a class="mode" href="#bildquiz"><b>Bilderquiz</b>Ein Huhn wird gezeigt. Welche Rasse ist es? Wähle die richtige Antwort.</a>
         <a class="mode" href="#memory"><b>Memory</b>Karten aufdecken und jedes Huhn seinem Namen zuordnen.</a>
-        <a class="mode" href="#wissensquiz"><b>Wissensquiz</b>Fragen zu Herkunft, Kammform und Eierfarbe.</a>
+        <a class="mode" href="#wissensquiz"><b>Wissensquiz</b>Fragen zu Herkunft, Kammform, Eiern und mehr.</a>
         <a class="mode" href="#lexikon"><b>Rassen-Lexikon</b>Alle Rassen mit Hahn und Henne zum Nachschlagen.</a>
       </nav>
-      ${bestHtml ? `<div class="best"><b>Ihre besten Ergebnisse</b><ul>${bestHtml}</ul></div>` : ''}`;
+      ${bestHtml ? `<div class="best"><b>Deine besten Ergebnisse</b><ul>${bestHtml}</ul></div>` : ''}`;
   }
 
   // ---------- Fragen erzeugen ----------
-  function bildFrage(r) {
+  // Ähnlichkeit zweier Rassen: gleicher Körperbau, Kamm, Haube, Läufe, Muster und Farbe
+  const farbe = x => { const c = x.farben.henne.brust; return typeof c === 'string' ? c : c[1]; };
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const abstand = (a, b) => { const p = rgb(a), q = rgb(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+  const muster = x => new Set(Object.values(x.farben.henne).filter(v => typeof v !== 'string').map(v => v[0]));
+  function aehnlich(a, b) {
+    let n = 0;
+    if (a.koerper.bau === b.koerper.bau) n += 1;
+    if (a.kamm === b.kamm) n += 1;
+    if (!!a.koerper.fuss === !!b.koerper.fuss) n += 0.5;
+    if ((a.koerper.haube || '') === (b.koerper.haube || '')) n += 0.5;
+    if ([...muster(a)].some(m => muster(b).has(m))) n += 1.5;
+    if (abstand(farbe(a), farbe(b)) < 90) n += 2;
+    return n + Math.random() * 0.8;
+  }
+  const verwechselbar = (r, n) => pick(R.filter(x => x.id !== r.id).sort((a, b) => aehnlich(r, b) - aehnlich(r, a)).slice(0, n + 2), n);
+
+  function bildFrage(r, profi) {
     const s = zufall(['hahn', 'henne']);
-    const andere = pick(R.filter(x => x.id !== r.id), 3);
+    const andere = profi ? verwechselbar(r, 5) : pick(R.filter(x => x.id !== r.id), 3);
     return {
       frage: 'Welche Rasse ist das?',
-      bild: bild(r, s), tag: SEX[s],
+      bild: bild(r, s) + creditKurz(r, s), tag: SEX[s],
       optionen: shuffle([r, ...andere]).map(x => ({ text: x.name, richtig: x.id === r.id })),
       rasse: r,
       info: `<p><b>So erkennt man sie:</b> ${esc(r.kennzeichen)}</p>`,
@@ -87,14 +112,52 @@
       return { frage: `Welche dieser Rassen legt ${r.eier.kat === 'grün bis türkis' ? 'grüne bis türkise' : r.eier.kat.replace(/$/, 'e')} Eier?`, optionen: shuffle([r, ...andere]).map(x => ({ text: x.name, richtig: x.id === r.id })), info: `<p>${esc(r.name)}: ${esc(r.eier.farbe)}.</p>` };
     },
   ];
-  function wissensFrage(r) {
-    const q = zufall(WISSEN)(r);
+  const OHR = ['weiß', 'rot', 'türkisblau'];
+  const WISSEN_PROFI = [
+    r => {
+      const andere = verwechselbar(r, 3);
+      return { frage: `Welche Rasse passt zu diesem Hahn? „${r.hahn}“`, optionen: shuffle([r, ...andere]).map(x => ({ text: x.name, richtig: x.id === r.id })), info: `<p>${esc(r.kennzeichen)}</p>` };
+    },
+    r => {
+      const andere = verwechselbar(r, 3);
+      return { frage: `Welche Rasse passt zu dieser Henne? „${r.henne}“`, optionen: shuffle([r, ...andere]).map(x => ({ text: x.name, richtig: x.id === r.id })), info: `<p>${esc(r.kennzeichen)}</p>` };
+    },
+    r => {
+      const gewichte = [...new Set(R.map(x => x.gewicht.hahn))].filter(g => g !== r.gewicht.hahn);
+      return { frage: `Wie schwer wird ein Hahn der Rasse ${r.name} ungefähr?`, optionen: shuffle([r.gewicht.hahn, ...pick(gewichte, 3)]).map(t => ({ text: t, richtig: t === r.gewicht.hahn })), info: `<p>${esc(r.name)}: Hahn ${esc(r.gewicht.hahn)}, Henne ${esc(r.gewicht.henne)}.</p>` };
+    },
+    r => {
+      const laeufe = [...new Set(R.map(x => x.lauf))].filter(l => l !== r.lauf);
+      return { frage: `Welche Läufe hat die Rasse ${r.name}?`, optionen: shuffle([r.lauf, ...pick(laeufe, 3)]).map(t => ({ text: t, richtig: t === r.lauf })), info: `<p>${esc(r.kennzeichen)}</p>` };
+    },
+    r => {
+      if (r.kamm === 'keiner') return WISSEN_PROFI[0](r);
+      const andere = pick(R.filter(x => x.kamm !== r.kamm), 3);
+      return { frage: `Welche dieser Rassen hat einen ${KAMM[r.kamm].replace(/ \(.*\)/, '')}?`, optionen: shuffle([r, ...andere]).map(x => ({ text: x.name, richtig: x.id === r.id })), info: `<p>${esc(r.name)}: ${esc(KAMM[r.kamm])}.</p>` };
+    },
+  ];
+  function wissensFrage(r, profi) {
+    const q = (profi && Math.random() < 0.6 ? zufall(WISSEN_PROFI) : zufall(WISSEN))(r);
     return { ...q, rasse: r, bild: null };
   }
 
   // ---------- Quiz-Ablauf ----------
-  function quiz(art) {
-    const fragen = pick(R, RUNDE).map(art === 'bild' ? bildFrage : wissensFrage);
+  function stufenwahl(art) {
+    const name = art === 'bild' ? 'Bilderquiz' : 'Wissensquiz';
+    const ziel = art === 'bild' ? 'bildquiz' : 'wissensquiz';
+    app.innerHTML = `
+      <a class="back" href="#">← Zur Startseite</a>
+      <h1>${name}</h1>
+      <p>Wie schwer soll es sein?</p>
+      <nav class="modes" aria-label="Schwierigkeit">
+        <a class="mode" href="#${ziel}-normal"><b>Normal</b>${art === 'bild' ? 'Vier Antworten, bunt gemischt.' : 'Herkunft, Kammform und Eierfarbe.'}</a>
+        <a class="mode" href="#${ziel}-profi"><b>Profi</b>${art === 'bild' ? 'Sechs Antworten, nur Rassen, die leicht zu verwechseln sind.' : 'Dazu Gefieder von Hahn und Henne, Gewicht und Läufe.'}</a>
+      </nav>`;
+  }
+
+  function quiz(art, profi) {
+    const fragen = pick(R, RUNDE).map(r => (art === 'bild' ? bildFrage : wissensFrage)(r, profi));
+    const key = art + (profi ? '-profi' : '');
     let nr = 0, richtig = 0;
     const falsch = [];
 
@@ -102,7 +165,7 @@
       const q = fragen[nr];
       app.innerHTML = `
         <a class="back" href="#">← Zur Startseite</a>
-        <p class="progress">Frage ${nr + 1} von ${fragen.length} · ${richtig} richtig</p>
+        <p class="progress">${profi ? 'Profi · ' : ''}Frage ${nr + 1} von ${fragen.length} · ${richtig} richtig</p>
         <div class="bar"><i style="width:${(nr / fragen.length) * 100}%"></i></div>
         <h2>${esc(q.frage)}</h2>
         <div class="q ${q.bild ? '' : 'nopic'}">
@@ -131,7 +194,7 @@
       fb.innerHTML = `
         <p class="verdict ${ok ? 'ok' : 'no'}">${ok ? 'Richtig!' : 'Leider nicht.'}</p>
         ${ok ? '' : `<p>Richtig ist: <b>${esc(loesung)}</b></p>`}
-        <div class="pair-s"><figure>${bild(r, 'hahn')}${esc(r.name)}, Hahn</figure><figure>${bild(r, 'henne')}${esc(r.name)}, Henne</figure></div>
+        <div class="pair-s"><figure>${bild(r, 'hahn')}${esc(r.name)}, Hahn${credit(r, 'hahn')}</figure><figure>${bild(r, 'henne')}${esc(r.name)}, Henne${credit(r, 'henne')}</figure></div>
         ${q.info}
         <button class="btn" id="weiter">${letzte ? 'Ergebnis ansehen' : 'Nächste Frage'}</button>`;
       fb.hidden = false;
@@ -143,23 +206,23 @@
 
     function ende() {
       const best = store.get('best', {});
-      const neu = best[art] == null || richtig > best[art];
-      if (neu) { best[art] = richtig; store.set('best', best); }
+      const neu = best[key] == null || richtig > best[key];
+      if (neu) { best[key] = richtig; store.set('best', best); }
       const anteil = richtig / fragen.length;
       const lob = anteil === 1 ? 'Perfekt! Da kennt sich jemand aus.' : anteil >= 0.8 ? 'Sehr gut gemacht!' : anteil >= 0.5 ? 'Gut! Mit etwas Übung wird es noch besser.' : 'Nicht aufgeben, beim nächsten Mal klappt es besser.';
       const wiederholen = [...new Map(falsch.map(r => [r.id, r])).values()];
       app.innerHTML = `
         <section class="result">
-          <h2>Ihr Ergebnis</h2>
+          <h2>Dein Ergebnis</h2>
           <p class="score">${richtig} von ${fragen.length}</p>
-          <p>${lob}${neu && richtig > 0 ? ' Das ist Ihr bisher bestes Ergebnis.' : ''}</p>
+          <p>${lob}${neu && richtig > 0 ? ' Das ist dein bisher bestes Ergebnis.' : ''}</p>
           <div class="row">
             <button class="btn" id="nochmal">Noch eine Runde</button>
             <a class="btn alt" href="#">Zur Startseite</a>
           </div>
           ${wiederholen.length ? `<div class="wrong"><b>Zum Nachlesen:</b><ul>${wiederholen.map(r => `<li><a href="#rasse-${r.id}">${esc(r.name)}</a></li>`).join('')}</ul></div>` : ''}
         </section>`;
-      document.getElementById('nochmal').addEventListener('click', () => quiz(art));
+      document.getElementById('nochmal').addEventListener('click', () => quiz(art, profi));
       app.focus();
     }
 
@@ -183,7 +246,7 @@
           ${[4, 6, 8].map(n => `<button data-n="${n}" aria-pressed="${n === paare}">${n} Paare</button>`).join('')}
         </div>
       </div>
-      <p>Decken Sie zwei Karten auf. Passen Bild und Name zusammen, bleiben sie offen.</p>
+      <p>Deck zwei Karten auf. Passen Bild und Name zusammen, bleiben sie offen.</p>
       <p class="status" id="st" aria-live="polite">Züge: 0</p>
       <div class="board">${karten.map((k, i) => `<button class="card" data-i="${i}" aria-label="Verdeckte Karte ${i + 1}"><span class="back-face" aria-hidden="true">${ruecken}</span></button>`).join('')}</div>`;
 
@@ -230,7 +293,7 @@
       best.memory = text; store.set('best', best);
       const box = document.createElement('div');
       box.className = 'feedback';
-      box.innerHTML = `<p class="verdict ok">Alle Paare gefunden!</p><p>Sie haben ${zuege} Züge gebraucht.</p><div class="row"><button class="btn" id="neu">Neues Spiel</button><a class="btn alt" href="#">Zur Startseite</a></div>`;
+      box.innerHTML = `<p class="verdict ok">Alle Paare gefunden!</p><p>Du hast ${zuege} Züge gebraucht.</p><div class="row"><button class="btn" id="neu">Neues Spiel</button><a class="btn alt" href="#">Zur Startseite</a></div>`;
       app.appendChild(box);
       box.querySelector('#neu').addEventListener('click', () => memory(paare));
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -243,7 +306,7 @@
       <article class="rasse" id="rasse-${r.id}" data-name="${esc(r.name.toLowerCase())}">
         <h2>${esc(r.name)}</h2>
         <p class="sub">${esc(r.herkunft)} · Farbenschlag: ${esc(r.farbenschlag)}</p>
-        <div class="paar"><figure>${bild(r, 'hahn')}Hahn</figure><figure>${bild(r, 'henne')}Henne</figure></div>
+        <div class="paar"><figure>${bild(r, 'hahn')}Hahn${credit(r, 'hahn')}</figure><figure>${bild(r, 'henne')}Henne${credit(r, 'henne')}</figure></div>
         <p>${esc(r.kurz)}</p>
         <p class="merk"><b>So erkennt man sie:</b> ${esc(r.kennzeichen)}</p>
         <dl class="facts">
@@ -278,8 +341,10 @@
   // ---------- Navigation ----------
   function route() {
     const h = location.hash.slice(1);
-    if (h === 'bildquiz') quiz('bild');
-    else if (h === 'wissensquiz') quiz('wissen');
+    if (h === 'bildquiz') stufenwahl('bild');
+    else if (h === 'wissensquiz') stufenwahl('wissen');
+    else if (h === 'bildquiz-normal' || h === 'bildquiz-profi') quiz('bild', h.endsWith('profi'));
+    else if (h === 'wissensquiz-normal' || h === 'wissensquiz-profi') quiz('wissen', h.endsWith('profi'));
     else if (h === 'memory') memory();
     else if (h === 'lexikon') lexikon();
     else if (h.startsWith('rasse-')) lexikon(h);
